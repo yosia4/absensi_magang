@@ -16,7 +16,14 @@ import { internshipPeriod } from "../internshipPeriod";
 import "./ParticipantProfile.css";
 import ProfilePhoto from "./ProfilePhoto";
 
-export default function ParticipantProfile({ profile, onEdit, onViewPhoto }) {
+export default function ParticipantProfile({
+  profile,
+  attendance = [],
+  attendanceLoading = false,
+  attendanceError = "",
+  onEdit,
+  onViewPhoto,
+}) {
   const [today, setToday] = useState(jakartaToday);
   useEffect(() => {
     const update = () => {
@@ -41,6 +48,11 @@ export default function ParticipantProfile({ profile, onEdit, onViewPhoto }) {
   const upcoming = period.phase === "upcoming";
   const complete = period.phase === "complete";
   const SummaryIcon = complete ? CheckCircle2 : Clock3;
+  const attendedDays = attendance.filter(
+    (record) =>
+      ["Hadir", "Terlambat"].includes(record.status) && record.check_in,
+  ).length;
+  const workHours = attendedDays * 8;
   const initials =
     profile.name
       ?.trim()
@@ -176,6 +188,26 @@ export default function ParticipantProfile({ profile, onEdit, onViewPhoto }) {
                   ? "Hari kalender, termasuk hari ini. Dihitung dalam WIB."
                   : "Hitungan tersedia setelah periode magang dilengkapi dengan benar."}
           </p>
+        </div>
+      </div>
+      <div className="participant-work-summary" aria-live="polite">
+        <Clock3 size={21} aria-hidden="true" />
+        <div>
+          <span>Total jam kerja</span>
+          <b>
+            {attendanceLoading
+              ? "Memuat..."
+              : attendanceError
+                ? "Tidak tersedia"
+                : `${workHours} jam`}
+          </b>
+          <small>
+            {attendanceLoading
+              ? "Menghitung dari riwayat kehadiran."
+              : attendanceError
+                ? "Riwayat kehadiran belum dapat dimuat."
+                : `${attendedDays} hari hadir × 8 jam kerja.`}
+          </small>
         </div>
       </div>
       <details className="participant-account-details">

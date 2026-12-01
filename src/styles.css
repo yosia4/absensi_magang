@@ -276,6 +276,82 @@ main {
   padding: 0 42px 48px;
   max-width: 1480px;
 }
+.site-footer {
+  margin-top: 24px;
+  padding: 12px 18px 10px;
+  overflow: hidden;
+  border: 1px solid #e2ebe4;
+  border-radius: 12px;
+  background: #f7faf7;
+  color: #315542;
+}
+.site-footer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.site-footer-heading .website-logo {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 1px solid #e7ede8;
+  border-radius: 9px;
+  background: #fff;
+}
+.site-footer-heading > span:last-child {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.site-footer-heading small {
+  color: #829187;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.site-footer-heading strong {
+  color: #1d593d;
+  font-family: "Manrope", "DM Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+}
+.site-footer-divider {
+  height: 1px;
+  margin: 9px 0 8px;
+  background: #e4ebe5;
+}
+.site-footer p {
+  color: #617769;
+  font-size: 11px;
+  text-align: center;
+}
+.site-footer p b {
+  color: #315c43;
+  font-weight: 700;
+}
+.site-footer > small {
+  display: block;
+  margin-top: 2px;
+  color: #87958b;
+  font-size: 10px;
+  text-align: center;
+}
+.site-footer-copyright {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid #e7ede8;
+  color: #89958d;
+  font-size: 9px;
+}
+.login > .site-footer {
+  grid-column: 1 / -1;
+  margin: 0 28px 24px;
+}
 header {
   height: 92px;
   display: flex;
@@ -1101,6 +1177,10 @@ td {
     margin: 0;
     width: 100%;
     padding: 0 17px 96px;
+  }
+  .site-footer {
+    margin-top: 20px;
+    padding: 11px 12px 9px;
   }
   header {
     height: 76px;

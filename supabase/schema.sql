@@ -217,6 +217,90 @@ $$;
 revoke all on function public.clear_attendance_checkout(uuid, date, timestamptz, text) from public, anon;
 grant execute on function public.clear_attendance_checkout(uuid, date, timestamptz, text) to authenticated;
 
+-- Admin-only removal of an incorrect attendance record, with an audit trail.
+create or replace function public.delete_attendance(
+  target_user_id uuid,
+  target_date date,
+  deletion_reason text
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare existing public.attendance;
+begin
+  if not public.is_admin() then raise exception 'Hanya admin yang dapat menghapus catatan absensi'; end if;
+  if target_user_id is null or target_date is null then raise exception 'Pilih peserta dan tanggal absensi'; end if;
+  if deletion_reason is null or length(trim(deletion_reason)) < 5 then raise exception 'Alasan penghapusan minimal 5 karakter'; end if;
+  select * into existing from public.attendance
+    where user_id = target_user_id and date = target_date for update;
+  if existing.id is null then raise exception 'Catatan absensi untuk peserta dan tanggal tersebut tidak ditemukan'; end if;
+  delete from public.attendance where id = existing.id;
+  insert into public.audit_logs(actor_id, action, target_id, details)
+    values (auth.uid(), 'delete_attendance', existing.id, jsonb_build_object(
+      'reason', trim(deletion_reason), 'user_id', existing.user_id,
+      'date', existing.date, 'deleted_record', to_jsonb(existing)
+    ));
+  insert into public.notifications(user_id, title, message)
+    values (existing.user_id, 'Catatan absensi dihapus',
+      'Catatan absensi tanggal ' || to_char(existing.date, 'DD-MM-YYYY') ||
+      ' dihapus oleh admin. Alasan: ' || trim(deletion_reason));
+end;
+$$;
+revoke all on function public.delete_attendance(uuid, date, text) from public, anon;
+grant execute on function public.delete_attendance(uuid, date, text) to authenticated;
+
+create or replace function public.correct_attendance_range(
+  target_user_id uuid,
+  start_date date,
+  end_date date,
+  new_check_in time,
+  new_check_out time,
+  new_status text,
+  correction_reason text
+) returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  correction_date date;
+  result public.attendance;
+  changed_count integer := 0;
+begin
+  if not public.is_admin() then raise exception 'Hanya admin yang dapat mengoreksi absensi'; end if;
+  if target_user_id is null or start_date is null or end_date is null then raise exception 'Pilih peserta dan rentang tanggal'; end if;
+  if end_date < start_date then raise exception 'Tanggal akhir harus sama atau setelah tanggal awal'; end if;
+  if correction_reason is null or length(trim(correction_reason)) < 5 then raise exception 'Alasan koreksi minimal 5 karakter'; end if;
+  if new_status not in ('Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpa') then raise exception 'Status tidak valid'; end if;
+
+  for correction_date in
+    select generate_series(start_date::timestamp, end_date::timestamp, interval '1 day')::date
+  loop
+    insert into public.attendance(user_id, date, check_in, check_out, status)
+    values (
+      target_user_id,
+      correction_date,
+      case when new_check_in is null then null else (correction_date + new_check_in) at time zone 'Asia/Jakarta' end,
+      case when new_check_out is null then null else (correction_date + new_check_out) at time zone 'Asia/Jakarta' end,
+      new_status
+    )
+    on conflict (user_id, date) do update
+      set check_in = excluded.check_in, check_out = excluded.check_out, status = excluded.status
+    returning * into result;
+    changed_count := changed_count + 1;
+    insert into public.audit_logs(actor_id, action, target_id, details)
+      values (auth.uid(), 'correct_attendance_range', result.id, jsonb_build_object(
+        'reason', trim(correction_reason), 'user_id', target_user_id, 'date', correction_date,
+        'date_from', start_date, 'date_to', end_date, 'status', new_status
+      ));
+  end loop;
+
+  insert into public.notifications(user_id, title, message)
+    values (target_user_id, 'Absensi dikoreksi',
+      changed_count || ' catatan absensi tanggal ' || to_char(start_date, 'DD-MM-YYYY') ||
+      ' sampai ' || to_char(end_date, 'DD-MM-YYYY') ||
+      ' diperbarui admin. Alasan: ' || trim(correction_reason));
+  return changed_count;
+end;
+$$;
+revoke all on function public.correct_attendance_range(uuid, date, date, time, time, text, text) from public, anon;
+grant execute on function public.correct_attendance_range(uuid, date, date, time, time, text, text) to authenticated;
+
 
 -- Explicit scan intent (migration 014).
 -- QR yang sama, aksi masuk/pulang eksplisit. Permintaan masuk tidak pernah menjadi pulang.

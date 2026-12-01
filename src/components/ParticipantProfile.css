@@ -221,6 +221,34 @@
   line-height: 1.7;
   color: #607d6c;
 }
+.participant-work-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 17px 19px;
+  border: 1px solid #d6e9dd;
+  border-radius: 14px;
+  background: #f5faf6;
+  color: #1c774f;
+}
+.participant-work-summary > svg {
+  flex-shrink: 0;
+}
+.participant-work-summary > div {
+  display: grid;
+  gap: 3px;
+}
+.participant-work-summary span,
+.participant-work-summary small {
+  color: #607d6c;
+  font-size: 12px;
+}
+.participant-work-summary b {
+  color: #24583d;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
 .participant-account-details {
   margin-top: 25px;
   border-top: 1px solid #e1ebe5;

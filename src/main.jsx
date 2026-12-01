@@ -14,13 +14,12 @@ import AdminDashboard from "./components/AdminDashboard";
 import PendingRequestBadge from "./components/PendingRequestBadge";
 import usePendingRequests from "./components/usePendingRequests";
 import useRequestReplies from "./components/useRequestReplies";
-import { jakartaToday } from "./attendanceVisuals";
+import { dateLabel, jakartaToday } from "./attendanceVisuals";
 import { hasInternshipEnded, deactivateEndedInterns } from "./internshipPeriod";
 import AttendanceReports from "./components/AttendanceReports";
 import Skeleton from "./components/Skeleton";
 import { attendanceDisplayState, fetchAllPages } from "./attendanceSummary";
 import ConfirmDialog from "./components/ConfirmDialog";
-import ClearCheckoutForm from "./components/ClearCheckoutForm";
 import NotificationPanel from "./components/NotificationPanel";
 import PasswordInput from "./components/PasswordInput";
 import WebsiteLogo, { websiteLogoSrc } from "./components/WebsiteLogo";
@@ -57,6 +56,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Trash2,
   User,
   Users,
   X,
@@ -221,6 +221,27 @@ const saveFailureNotification = async (message) => {
     notification_message: String(message).slice(0, 300),
   });
 };
+
+function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-heading">
+        <WebsiteLogo />
+        <span>
+          <small>WEBSITE ABSENSI MAGANG</small>
+          <strong>CAH MAGANG</strong>
+        </span>
+      </div>
+      <div className="site-footer-divider" />
+      <p>Dibuat oleh <b>Yosia Agnesa Togatorop</b></p>
+      <small>Sistem Informasi · Atmajaya Yogyakarta</small>
+      <div className="site-footer-copyright">
+        <span>© 2026 CAH MAGANG</span>
+        <span>Hak cipta dilindungi</span>
+      </div>
+    </footer>
+  );
+}
 
 function App() {
   const [user, setUser] = useState(null);
@@ -481,7 +502,6 @@ function App() {
             <LogOut size={19} />
             Keluar
           </button>
-          <small>© 2026 Cah Magang</small>
         </div>
       </aside>
       <main>
@@ -538,6 +558,9 @@ function App() {
           </div>
         </header>
         {content}
+        {(page === "profile" || (user.role === "admin" && page === "settings")) && (
+          <SiteFooter />
+        )}
       </main>
       <nav className={"bottom-nav" + (nav.length > 5 ? " compact" : "")}>
         {nav.map(([id, label, Icon]) => (
@@ -851,9 +874,10 @@ function Login({ onLogin }) {
             <br />
             <strong>bertumbuh setiap hari.</strong>
           </p>
-          <small>Sistem absensi magang &middot; Cah Magang</small>
+          <small>Sistem absensi magang &middot; CAH MAGANG</small>
         </section>
       </section>
+      <SiteFooter />
       {loginFeedback && (
         <LoginFeedback {...loginFeedback} onContinue={continueLogin} />
       )}
@@ -1102,7 +1126,15 @@ function InternPage({
   } else if (page === "leave") {
     content = <LeaveRequests user={user} flash={flash} requestReplies={requestReplies} />;
   } else if (page === "profile") {
-    content = <Profile user={user} updateUser={updateUser} />;
+    content = (
+      <Profile
+        user={user}
+        updateUser={updateUser}
+        attendance={attendance}
+        attendanceLoading={attendanceLoading}
+        attendanceError={attendanceError}
+      />
+    );
   } else {
     content = (
       <InternDashboard
@@ -1389,7 +1421,7 @@ function History({ data, user, loading = false, loadError = "" }) {
     </>
   );
 }
-function Profile({ user, updateUser }) {
+function Profile({ user, updateUser, attendance, attendanceLoading, attendanceError }) {
   const [profile, setProfile] = useState(user),
     [open, setOpen] = useState(false),
     [saving, setSaving] = useState(false),
@@ -1464,7 +1496,14 @@ function Profile({ user, updateUser }) {
   };
   return (
     <div className="participant-profile-page">
-      <ParticipantProfile profile={profile} onEdit={() => setOpen(true)} onViewPhoto={() => setViewingPhoto(true)} />
+      <ParticipantProfile
+        profile={profile}
+        attendance={attendance}
+        attendanceLoading={attendanceLoading}
+        attendanceError={attendanceError}
+        onEdit={() => setOpen(true)}
+        onViewPhoto={() => setViewingPhoto(true)}
+      />
       {open && (
         <div className="modal-backdrop">
           <form className="modal profile-edit-modal" onSubmit={submit}>
@@ -2875,8 +2914,11 @@ function LeaveRequests({ user, flash, requestReplies }) {
 
 function AdminWorkflows({ rows, refresh, flash, pendingRequests }) {
   const [correctionMode, setCorrectionMode] = useState("edit");
+  const [correctionDateMode, setCorrectionDateMode] = useState("single");
   const [correcting, setCorrecting] = useState(false);
+  const [pendingAttendanceDeletion, setPendingAttendanceDeletion] = useState(null);
   const correctionBusy = useRef(false);
+  const attendanceDeleteForm = useRef(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(!!supabase);
   const [loadError, setLoadError] = useState("");
@@ -2937,23 +2979,70 @@ function AdminWorkflows({ rows, refresh, flash, pendingRequests }) {
     if (!supabase) return flash("Koreksi absensi memerlukan koneksi Supabase.", "error");
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const dateMode = form.get("date_mode");
+    if (dateMode === "range" && form.get("end_date") < form.get("start_date")) {
+      return flash("Tanggal akhir harus sama atau setelah tanggal awal.", "error");
+    }
     correctionBusy.current = true;
     setCorrecting(true);
     try {
-      const { error } = await supabase.rpc("correct_attendance", {
-        target_user_id: form.get("user_id"),
-        target_date: form.get("date"),
-        new_check_in: form.get("check_in") || null,
-        new_check_out: form.get("check_out") || null,
-        new_status: form.get("status"),
-        correction_reason: form.get("reason"),
-      });
+      const dates = dateMode === "range"
+        ? { start_date: form.get("start_date"), end_date: form.get("end_date") }
+        : { target_date: form.get("date") };
+      const { data, error } = await supabase.rpc(
+        dateMode === "range" ? "correct_attendance_range" : "correct_attendance",
+        {
+          target_user_id: form.get("user_id"),
+          ...dates,
+          new_check_in: form.get("check_in") || null,
+          new_check_out: form.get("check_out") || null,
+          new_status: form.get("status"),
+          correction_reason: form.get("reason"),
+        },
+      );
       if (error) throw error;
-      flash("Koreksi absensi berhasil disimpan.");
+      flash(dateMode === "range"
+        ? `Koreksi berhasil disimpan untuk ${data} catatan absensi.`
+        : "Koreksi absensi berhasil disimpan.");
       formElement.reset();
-      refresh(form.get("date"));
+      setCorrectionDateMode("single");
+      refresh(dateMode === "range" ? form.get("start_date") : form.get("date"));
     } catch (error) {
       flash(error.message || "Koreksi absensi belum dapat disimpan.", "error");
+    } finally {
+      correctionBusy.current = false;
+      setCorrecting(false);
+    }
+  };
+  const requestAttendanceDeletion = (event) => {
+    event.preventDefault();
+    if (correctionBusy.current) return;
+    if (!supabase) return flash("Penghapusan absensi memerlukan koneksi Supabase.", "error");
+    const form = new FormData(event.currentTarget);
+    const userId = form.get("user_id");
+    const date = form.get("date");
+    const reason = form.get("reason");
+    setPendingAttendanceDeletion({ userId, date, reason, name: nameOf(userId) });
+  };
+  const deleteAttendance = async () => {
+    if (correctionBusy.current || !pendingAttendanceDeletion) return;
+    const { userId, date, reason } = pendingAttendanceDeletion;
+    correctionBusy.current = true;
+    setCorrecting(true);
+    try {
+      const { error } = await supabase.rpc("delete_attendance", {
+        target_user_id: userId,
+        target_date: date,
+        deletion_reason: reason,
+      });
+      if (error) throw error;
+      flash("Catatan absensi berhasil dihapus.");
+      attendanceDeleteForm.current?.reset();
+      setPendingAttendanceDeletion(null);
+      refresh(date);
+    } catch (error) {
+      setPendingAttendanceDeletion(null);
+      flash(error.message || "Catatan absensi belum dapat dihapus.", "error");
     } finally {
       correctionBusy.current = false;
       setCorrecting(false);
@@ -3008,11 +3097,32 @@ function AdminWorkflows({ rows, refresh, flash, pendingRequests }) {
           Jenis koreksi
           <select value={correctionMode} disabled={correcting} onChange={(event) => setCorrectionMode(event.target.value)}>
             <option value="edit">Koreksi jam / status</option>
-            <option value="clear-checkout">Hapus absen pulang (salah scan dua kali)</option>
+            <option value="delete">Hapus seluruh catatan absensi</option>
           </select>
         </label>
-        {correctionMode === "clear-checkout" ? (
-          <ClearCheckoutForm client={supabase} rows={rows} flash={flash} onSaved={refresh} onBusyChange={setCorrecting} />
+        {correctionMode === "delete" ? (
+          <form ref={attendanceDeleteForm} onSubmit={requestAttendanceDeletion}>
+            <label>
+              Anak magang
+              <select name="user_id" required>
+                <option value="">Pilih akun</option>
+                {rows.map((row) => (
+                  <option key={row.id} value={row.id}>{row.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tanggal absensi yang dihapus
+              <input type="date" name="date" required />
+            </label>
+            <label>
+              Alasan penghapusan
+              <textarea name="reason" minLength="5" required />
+            </label>
+            <button className="primary danger-btn" disabled={correcting}>
+              {correcting ? "Menghapus..." : "Hapus catatan absensi"}
+            </button>
+          </form>
         ) : <form onSubmit={correct}>
         <label>
           Anak magang
@@ -3026,9 +3136,39 @@ function AdminWorkflows({ rows, refresh, flash, pendingRequests }) {
           </select>
         </label>
         <label>
-          Tanggal
-          <input type="date" name="date" required />
+          Mode tanggal koreksi
+          <select
+            name="date_mode"
+            value={correctionDateMode}
+            onChange={(event) => setCorrectionDateMode(event.target.value)}
+            disabled={correcting}
+          >
+            <option value="single">Satu tanggal</option>
+            <option value="range">Rentang tanggal</option>
+          </select>
         </label>
+        {correctionDateMode === "range" ? (
+          <>
+            <div className="form-grid">
+              <label>
+                Dari tanggal
+                <input type="date" name="start_date" required />
+              </label>
+              <label>
+                Sampai tanggal
+                <input type="date" name="end_date" required />
+              </label>
+            </div>
+            <small className="attendance-range-help">
+              Setiap tanggal dalam rentang akan dikoreksi. Catatan yang sudah ada diperbarui, dan catatan untuk tanggal kosong akan dibuat.
+            </small>
+          </>
+        ) : (
+          <label>
+            Tanggal
+            <input type="date" name="date" required />
+          </label>
+        )}
         <div className="form-grid">
           <label>
             Jam masuk
@@ -3053,9 +3193,23 @@ function AdminWorkflows({ rows, refresh, flash, pendingRequests }) {
           Alasan koreksi
           <textarea name="reason" minLength="5" required />
         </label>
-        <button className="primary" disabled={correcting}>{correcting ? "Menyimpan..." : "Simpan koreksi"}</button>
+        <button className="primary" disabled={correcting}>{correcting ? "Menyimpan..." : correctionDateMode === "range" ? "Simpan koreksi rentang" : "Simpan koreksi"}</button>
         </form>}
       </section>
+      {pendingAttendanceDeletion && (
+        <ConfirmDialog
+          icon={<Trash2 size={23} />}
+          title="Hapus catatan absensi?"
+          message={`Catatan absensi ${pendingAttendanceDeletion.name} tanggal ${dateLabel(pendingAttendanceDeletion.date)} akan dihapus permanen. Alasan: ${pendingAttendanceDeletion.reason}`}
+          confirmLabel={correcting ? "Menghapus..." : "Ya, hapus absensi"}
+          danger
+          confirmDisabled={correcting}
+          onCancel={() => {
+            if (!correctionBusy.current) setPendingAttendanceDeletion(null);
+          }}
+          onConfirm={deleteAttendance}
+        />
+      )}
       <div className="panel audit-panel" id="admin-request-history" tabIndex={-1}>
         <div className="section-head">
           <div>
