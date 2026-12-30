@@ -66,6 +66,25 @@ export default function RequestCard({ request, name, children, actions }) {
           )}
         </span>
       </div>
+      {request.type === "Lupa Absen" &&
+        request.requested_check_in &&
+        request.requested_check_out && (
+          <div className="request-time-summary">
+            <span>
+              Jam masuk <b>{request.requested_check_in.slice(0, 5)}</b>
+            </span>
+            <span>
+              Jam pulang <b>{request.requested_check_out.slice(0, 5)}</b>
+            </span>
+          </div>
+        )}
+      {request.type === "Lupa Absen" &&
+        (!request.requested_check_in || !request.requested_check_out) &&
+        request.status === "Menunggu" && (
+          <p className="request-time-warning">
+            Jam masuk dan pulang belum diisi. Minta peserta mengirim pengajuan Lupa Absen yang baru.
+          </p>
+        )}
       <div className="request-reason">
         <span>Alasan pengajuan</span>
         <p>{request.reason || "Tidak ada keterangan tambahan."}</p>

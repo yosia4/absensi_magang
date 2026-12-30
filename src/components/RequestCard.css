@@ -95,6 +95,34 @@
   flex-shrink: 0;
   margin-top: 2px;
 }
+.request-time-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.request-time-summary span {
+  padding: 9px 12px;
+  border: 1px solid #e1e9e4;
+  border-radius: 9px;
+  background: #fbfcfb;
+  color: #627469;
+  font-size: 12px;
+}
+.request-time-summary b {
+  margin-left: 4px;
+  color: #245b3d;
+  font-size: 13px;
+}
+.request-time-warning {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #fff6e5;
+  color: #805b18;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .request-reason {
   margin-top: 15px;
 }

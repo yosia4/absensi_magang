@@ -2737,7 +2737,7 @@ function LeaveRequests({ user, flash, requestReplies }) {
     try {
       const data = await fetchAllPages(() => supabase
         .from("leave_requests")
-        .select("id,type,date_from,date_to,reason,status,rejection_reason,created_at")
+        .select("id,type,date_from,date_to,requested_check_in,requested_check_out,reason,status,rejection_reason,created_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false }).order("id"));
       if (sequence !== loadSequence.current) return;
@@ -2784,12 +2784,19 @@ function LeaveRequests({ user, flash, requestReplies }) {
     const form = new FormData(formElement);
     const requestType = form.get("type");
     const dateFrom = form.get("date_from");
+    const requestedCheckIn = form.get("requested_check_in");
+    const requestedCheckOut = form.get("requested_check_out");
+    if (requestType === "Lupa Absen" && requestedCheckOut <= requestedCheckIn) {
+      return flash("Jam pulang harus setelah jam masuk.", "error");
+    }
     setSaving(true);
     const { error } = await supabase.from("leave_requests").insert({
       user_id: user.id,
       type: requestType,
       date_from: dateFrom,
       date_to: requestType === "Lupa Absen" ? dateFrom : form.get("date_to"),
+      requested_check_in: requestType === "Lupa Absen" ? requestedCheckIn : null,
+      requested_check_out: requestType === "Lupa Absen" ? requestedCheckOut : null,
       reason: form.get("reason"),
     });
     setSaving(false);
@@ -2829,10 +2836,25 @@ function LeaveRequests({ user, flash, requestReplies }) {
           </select>
         </label>
         {type === "Lupa Absen" ? (
-          <label>
-            Tanggal
-            <input type="date" name="date_from" required />
-          </label>
+          <>
+            <label>
+              Tanggal
+              <input type="date" name="date_from" required />
+            </label>
+            <div className="form-grid">
+              <label>
+                Jam masuk yang sebenarnya
+                <input type="time" name="requested_check_in" required />
+              </label>
+              <label>
+                Jam pulang yang sebenarnya
+                <input type="time" name="requested_check_out" required />
+              </label>
+            </div>
+            <small className="request-panel-intro">
+              Jam yang Anda isi akan masuk ke catatan absensi setelah disetujui pembimbing.
+            </small>
+          </>
         ) : (
           <div className="form-grid">
             <label>
@@ -3080,7 +3102,14 @@ function AdminWorkflows({ rows, refresh, flash, pendingRequests }) {
           <div className="request-list">{waitingRequests.map((item) => (
             <RequestCard key={item.id} request={item} name={nameOf(item.user_id)} actions={<>
               <button className="outline request-reject-button" disabled={Boolean(reviewing)} onClick={() => setRejecting(item)}><X size={16} /> Tolak</button>
-              <button className="primary" disabled={Boolean(reviewing)} onClick={() => review(item.id, "Disetujui")}><Check size={16} /> {reviewing === item.id ? "Memproses..." : "Setujui"}</button>
+              <button
+                className="primary"
+                disabled={Boolean(reviewing) || (item.type === "Lupa Absen" && (!item.requested_check_in || !item.requested_check_out))}
+                onClick={() => review(item.id, "Disetujui")}
+                title={item.type === "Lupa Absen" && (!item.requested_check_in || !item.requested_check_out) ? "Peserta perlu mengirim ulang Lupa Absen dengan jam masuk dan pulang." : undefined}
+              >
+                <Check size={16} /> {reviewing === item.id ? "Memproses..." : "Setujui"}
+              </button>
             </>} />
           ))}</div>
         ) : (

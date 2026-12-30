@@ -89,3 +89,9 @@ Uji lokal: `node tests/internAutoDeactivation.database.mjs` dengan PGlite opsion
 4. Deploy ulang seluruh Edge Function karena backup database tidak mencakup Edge Function, Auth settings, atau file Storage.
 
 > Jangan menjalankan `supabase db reset --linked` pada production. Perintah tersebut menghapus dan membangun ulang database remote.
+
+## Jam pada pengajuan Lupa Absen
+
+Jalankan `supabase/migrations/032_forgot_attendance_times.sql` setelah migrasi 031, lalu rilis frontend yang meminta jam masuk dan jam pulang pada pengajuan **Lupa Absen**. Jam akan ditampilkan di kartu pengajuan admin. Saat disetujui, keduanya ditulis ke absensi dalam WIB; status menjadi **Hadir** atau **Terlambat** sesuai jam kerja dan toleransi pada Pengaturan.
+
+Pengajuan Lupa Absen lama tidak memiliki kolom jam. Admin tidak dapat menyetujuinya lewat alur baru; minta peserta mengirim ulang dengan jam masuk dan pulang, atau tolak pengajuan lama dengan catatan. Migrasi tidak mengubah pengajuan atau catatan absensi yang sudah ada.
